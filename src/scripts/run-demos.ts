@@ -38,7 +38,7 @@ const boot = (name: string, cols: number, t: number): Line[] => {
 };
 
 /** Start a text-mode demo in every `pre[data-demo]`, sized to its box. */
-export function runDemos() {
+export function runDemos(preview?: HTMLDialogElement) {
 	const probe = document.createElement('span');
 	probe.textContent = 'M'.repeat(20);
 	probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
@@ -106,7 +106,7 @@ export function runDemos() {
 				if (visible) draw();
 				return;
 			}
-			if (!visible || document.hidden) return;
+			if (!visible || document.hidden || preview?.open) return;
 			if (!bootAt) bootAt = Date.now();
 			timer = window.setInterval(loop, demo.every);
 			if (demo.every > FRAME_MS) frames = window.setInterval(draw, FRAME_MS);
@@ -119,6 +119,7 @@ export function runDemos() {
 		}).observe(pre);
 		new ResizeObserver(() => visible && draw()).observe(pre);
 		document.addEventListener('visibilitychange', sync);
+		preview?.addEventListener('toggle', sync);
 		reduced.addEventListener('change', sync);
 		pre.setAttribute('aria-hidden', 'true');
 		draw();

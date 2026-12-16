@@ -131,14 +131,32 @@ const themeSections = sections.map((g) => ({ label: g.label, themes: themes.filt
 			</div>
 		</nav>
 	</div>
+	<dialog id="preview" aria-labelledby="preview-name" aria-describedby="preview-info">
+		<header>
+			<strong id="preview-name" aria-live="polite"></strong>
+			<span id="preview-info" class="muted">simulated data</span>
+			<button type="button" data-close autofocus>Close [q]</button>
+		</header>
+		<pre class="preview-screen" tabindex="0" aria-label="Widget output"></pre>
+		<footer>
+			<div data-actions></div>
+			<div>
+				<button type="button" data-prev>‹ Prev widget</button>
+				<button type="button" data-next>Next widget ›</button>
+				<button type="button" data-pause>Pause [p]</button>
+			</div>
+		</footer>
+	</dialog>
 </Base>
 
 <script>
 	import { startAnalytics } from '../scripts/analytics';
+	import { startPreview } from '../scripts/preview';
 	import { runDemos } from '../scripts/run-demos';
 	import { startShell } from '../scripts/shell';
 	startAnalytics();
-	runDemos();
+	const preview = startPreview();
+	runDemos(preview);
 	startShell().catch((e) => console.warn('[opscope] shell did not start', e));
 </script>
 

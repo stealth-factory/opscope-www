@@ -13,6 +13,7 @@ const { widget, n } = Astro.props;
 	<div class="pane-bar">
 		<span class="pane-title">{n} · {widget.name}</span>
 		<span class="pane-cmd">npx opscope {widget.name}</span>
+		<button type="button" hidden data-preview={widget.name} aria-label={`Preview ${widget.name}`} aria-haspopup="dialog">preview ↗</button>
 	</div>
 	<div class="pane-body">
 		<pre class="demo" data-demo={widget.name}>starting {widget.name}…</pre>

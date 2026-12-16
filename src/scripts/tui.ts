@@ -4,7 +4,7 @@
  */
 
 // h0-h4: heat-map levels, from an empty cell to the busiest (theme green mixed into the background).
-export type Colour = 'fg' | 'mu' | 'dim' | 'acc' | 'g' | 'r' | 'y' | 'b' | 'c' | 'm' | 'o' | 'inv' | 'h0' | 'h1' | 'h2' | 'h3' | 'h4';
+export type Colour = 'keys' | 'fg' | 'mu' | 'dim' | 'acc' | 'g' | 'r' | 'y' | 'b' | 'c' | 'm' | 'o' | 'inv' | 'h0' | 'h1' | 'h2' | 'h3' | 'h4';
 export type Seg = [string, Colour?];
 export type Line = Seg[];
 
@@ -47,7 +47,7 @@ export const section = (name: string, note = ''): Line => [
 
 export const blank = (): Line => [[' ']];
 
-export const keys = (text: string): Line => [[' ' + text, 'dim']];
+export const keys = (text: string): Line => [[' ' + text, 'keys']];
 
 /** Sparkline from values scaled to the largest (or `max`). */
 export const spark = (vals: number[], max?: number) => {

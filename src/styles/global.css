@@ -380,7 +380,7 @@ main {
 }
 .c-fg { color: var(--fg); }
 .c-mu { color: var(--muted); }
-.c-dim { color: var(--dim); }
+.c-keys, .c-dim { color: var(--dim); }
 .c-acc { color: var(--accent); }
 .c-g { color: var(--green); }
 .c-r { color: var(--red); }
@@ -614,4 +614,98 @@ main {
 .terminal-row {
 	display: block;
 	height: 1lh;
+}
+
+.pane-bar [data-preview], #preview button {
+	font: inherit;
+	cursor: pointer;
+	background: transparent;
+	color: var(--accent);
+	border: 1px solid transparent;
+	border-radius: 3px;
+	white-space: nowrap;
+}
+.pane-bar [data-preview] {
+	flex: none;
+	padding: 0 3px;
+	margin-left: auto;
+}
+.pane.focused [data-preview] {
+	color: inherit;
+}
+.pane-bar [data-preview]:hover, #preview button:enabled:hover {
+	color: var(--on-accent);
+	background: var(--accent);
+}
+body:has(#preview[open]) {
+	overflow: hidden;
+}
+#preview {
+	padding: 0;
+	width: min(94vw, 86ch);
+	height: min(90dvh, 44rem);
+	color: var(--fg);
+	background: var(--bg);
+	border: 1px solid var(--accent);
+	border-radius: 5px;
+	font: inherit;
+}
+#preview[open] {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr) auto;
+}
+#preview::backdrop {
+	background: rgb(0 0 0 / 66%);
+}
+#preview header, #preview footer, #preview footer > div {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+#preview header, #preview footer {
+	background: var(--dark);
+	padding: 8px 12px;
+	justify-content: space-between;
+	font-size: 13px;
+}
+#preview [data-actions]:empty {
+	display: none;
+}
+#preview button {
+	padding: 4px 7px;
+	border-color: var(--border);
+}
+#preview button:disabled {
+	color: var(--muted);
+	cursor: default;
+}
+#preview-name {
+	color: var(--accent);
+}
+.preview-screen {
+	font: inherit;
+	line-height: 1.4;
+	margin: 12px;
+	overflow: auto;
+	white-space: pre;
+}
+@media (max-width: 600px) {
+	#preview {
+		width: 100vw;
+		max-width: 100vw;
+		height: 100dvh;
+		max-height: 100dvh;
+		font-size: 12px;
+	}
+	#preview header, #preview footer {
+		padding: 6px;
+		font-size: 12px;
+	}
+	#preview button {
+		min-height: 36px;
+	}
+	.preview-screen {
+		margin: 6px;
+	}
 }
