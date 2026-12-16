@@ -113,26 +113,6 @@ export const fmtDur = (s: number) => {
 export const clock = (d: Date, secs = true) =>
 	[d.getHours(), d.getMinutes(), ...(secs ? [d.getSeconds()] : [])].map((n) => String(n).padStart(2, '0')).join(':');
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-/** Lines to HTML, each clipped to `cols` characters and the list to `rows`. */
-export const toHtml = (lines: Line[], cols: number, rows: number) =>
-	lines
-		.slice(0, rows)
-		.map((line) => {
-			let left = cols;
-			let html = '';
-			for (const [text, c = 'fg'] of line) {
-				if (left <= 0) break;
-				const chars = [...text];
-				const t = chars.slice(0, left).join('');
-				left -= Math.min(chars.length, left);
-				if (t) html += `<span class="c-${c}">${esc(t)}</span>`;
-			}
-			return html;
-		})
-		.join('\n');
-
 /* ── motion ─────────────────────────────────────────────────────────────
  * Time-based helpers, so a demo can animate between its data ticks: the page
  * redraws every visible demo a few times a second (run-demos.ts, FRAME_MS).

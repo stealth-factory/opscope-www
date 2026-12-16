@@ -609,3 +609,9 @@ main {
 	height: 10px;
 	border-radius: 2px;
 }
+
+/* One line box per terminal row, including empty spacers. */
+.terminal-row {
+	display: block;
+	height: 1lh;
+}

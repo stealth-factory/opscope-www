@@ -1,5 +1,6 @@
+import { createPainter } from './paint';
 import { demos } from './demos';
-import { bar, blank, FRAME_MS, header, scan, spin, toHtml, type Line } from './tui';
+import { bar, blank, FRAME_MS, header, scan, spin, type Line } from './tui';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -46,8 +47,9 @@ export function runDemos() {
 		const make = demos[pre.dataset.demo ?? ''];
 		if (!make) return;
 		const demo = make();
-		pre.appendChild(probe.cloneNode(true));
+		pre.replaceChildren(probe.cloneNode(true));
 		const p = pre.lastElementChild as HTMLElement;
+		const paint = createPainter(pre);
 		const size = (): [number, number] => {
 			const cw = p.getBoundingClientRect().width / 20 || 7;
 			const lh = parseFloat(getComputedStyle(pre).lineHeight) || 14;
@@ -88,8 +90,7 @@ export function runDemos() {
 			const [cols, rows] = size();
 			const t = bootAt ? (Date.now() - bootAt) / bootFor : 1;
 			const lines = t < 1 ? boot(pre.dataset.demo ?? '', cols, t) : demo.render(cols, rows);
-			pre.innerHTML = toHtml(lines, cols, rows);
-			pre.appendChild(p);
+			paint(lines, cols, rows);
 		};
 		const loop = () => {
 			demo.tick();
