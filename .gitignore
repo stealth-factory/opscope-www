@@ -23,3 +23,7 @@ pnpm-debug.log*
 
 # editors
 .idea/
+
+# Playwright output
+test-results/
+playwright-report/

@@ -26,6 +26,19 @@ Needs Node 22 or newer.
 | `npm run preview` | Serve the built site locally before deploying |
 | `npm run og`      | Redraw `public/og.png` and the touch icon     |
 
+### Compare and test the demos
+
+Install Chromium once with `npx playwright install chromium`.
+
+- `npm test` builds the site and runs Playwright against the static preview.
+  The Linux Chromium snapshots use UTC, seeded data, reduced motion and local
+  fallback fonts. Inspect the diffs in `test-results/` before accepting an
+  intentional change with `npm test -- --update-snapshots`.
+- `npm run bench` compares the whole-frame HTML renderer from `db13b8a` with
+  the incremental painter on the same 90 frames at 64 columns by 22 rows.
+  Each column reports median milliseconds over seven runs, including synchronous
+  layout. Frame generation, browser painting and network time are excluded.
+
 ### Social card
 
 `public/og.png` (1200×630) is a screenshot of `src/pages/[og].astro`, a page
@@ -61,6 +74,18 @@ README mock-ups. A demo only animates while its pane is on screen, and shows a
 still frame when the visitor prefers reduced motion. To add a widget, add it to
 `src/data/widgets.ts` and give it a function in `demos.ts`.
 
+Use **preview** in a pane's title bar to open a separate simulation. Previous
+and next follow the current window and gallery filters. Use `p` to pause or
+play and `q` or Escape to close. The buttons along the bottom show the
+available widget actions. Those actions also work in the shell demo.
+
+- In the factory, inspect deployments, workflows and pull requests with ↑/↓
+  and `d`. Use `s` to change PR order, `b` or `r` for a break or focus session
+  in clocks, `i` or `e` in mux-activity, and ←/→ or `a` in agent-usage.
+- In netwatch, use `1` or `2` to sort by total or live traffic. In latency,
+  use ↑/↓ to isolate a host and `a` to restore all traces. In months, use
+  ←/→ for months, ↑/↓ for years and `t` to return to today.
+
 ## Analytics
 
 Events go through one function, `track()` in `src/lib/analytics.ts`, which
@@ -81,7 +106,7 @@ the page reports:
 | ---------------- | --------------------------------------------------- | ------------------------------------------------------------------ |
 | `outbound_click` | `link`, `widget` (widget docs only)                 | a GitHub, npm, install or widget-docs link                         |
 | `window_view`    | `window`, `via` (tab / history / link)              | switching factory / dashboard / widgets, or landing on one by link |
-| `widget_click`   | `widget`, `part` (bar / demo), `window`             | a click on a widget's title bar or demo (no action)                |
+| `widget_click`   | `widget`, `part` (bar / demo / preview), `window`   | a click on a widget's title bar, demo or preview button           |
 | `widget_run`     | `widget`                                            | `opscope <widget>` runs in the shell                               |
 | `widget_filter`  | `group`                                             | a gallery group chip                                               |
 | `widget_search`  | `query` (40 chars at most), `results`               | gallery search, once typing stops                                  |

@@ -2,7 +2,6 @@
 import { dev } from 'astro';
 import { chromium } from 'playwright';
 
-
 const server = await dev({ vite: { server: { watch: null } }, logLevel: 'error', server: { port: 4398 }, devToolbar: { enabled: false } });
 const browser = await chromium.launch();
 try {
@@ -42,6 +41,16 @@ try {
 				now += Math.min(120, demo.every);
 				return demo.render(cols, rows);
 			});
+			// Verify clipping and row removal before timing these two implementations.
+			target.replaceChildren();
+			const patch = createPainter(target);
+			for (const sample of [frames[0], frames[1].slice(0, 3), frames.at(-1)]) {
+				patch(sample, cols, rows);
+				const expected = sample.slice(0, rows).map(line =>
+					[...line.map(([s]) => s).join('')].slice(0, cols).join('')).join('\n');
+				const text = Array.from(target.children, row => row.textContent).join('\n');
+				if (text !== expected) throw new Error('Frame mismatch for ' + name);
+			}
 			const measure = incremental => {
 				target.replaceChildren();
 				const draw = incremental ? createPainter(target) : full;
