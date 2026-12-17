@@ -4,7 +4,7 @@
  */
 
 // h0-h4: heat-map levels, from an empty cell to the busiest (theme green mixed into the background).
-export type Colour = 'fg' | 'mu' | 'dim' | 'acc' | 'g' | 'r' | 'y' | 'b' | 'c' | 'm' | 'o' | 'inv' | 'h0' | 'h1' | 'h2' | 'h3' | 'h4';
+export type Colour = 'keys' | 'fg' | 'mu' | 'dim' | 'acc' | 'g' | 'r' | 'y' | 'b' | 'c' | 'm' | 'o' | 'inv' | 'h0' | 'h1' | 'h2' | 'h3' | 'h4';
 export type Seg = [string, Colour?];
 export type Line = Seg[];
 
@@ -47,7 +47,7 @@ export const section = (name: string, note = ''): Line => [
 
 export const blank = (): Line => [[' ']];
 
-export const keys = (text: string): Line => [[' ' + text, 'dim']];
+export const keys = (text: string): Line => [[' ' + text, 'keys']];
 
 /** Sparkline from values scaled to the largest (or `max`). */
 export const spark = (vals: number[], max?: number) => {
@@ -112,26 +112,6 @@ export const fmtDur = (s: number) => {
 };
 export const clock = (d: Date, secs = true) =>
 	[d.getHours(), d.getMinutes(), ...(secs ? [d.getSeconds()] : [])].map((n) => String(n).padStart(2, '0')).join(':');
-
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-/** Lines to HTML, each clipped to `cols` characters and the list to `rows`. */
-export const toHtml = (lines: Line[], cols: number, rows: number) =>
-	lines
-		.slice(0, rows)
-		.map((line) => {
-			let left = cols;
-			let html = '';
-			for (const [text, c = 'fg'] of line) {
-				if (left <= 0) break;
-				const chars = [...text];
-				const t = chars.slice(0, left).join('');
-				left -= Math.min(chars.length, left);
-				if (t) html += `<span class="c-${c}">${esc(t)}</span>`;
-			}
-			return html;
-		})
-		.join('\n');
 
 /* ── motion ─────────────────────────────────────────────────────────────
  * Time-based helpers, so a demo can animate between its data ticks: the page

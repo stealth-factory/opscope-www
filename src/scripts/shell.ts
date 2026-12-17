@@ -15,7 +15,7 @@ const ESC = '\x1b[';
 // Colour classes to SGR codes. The ANSI palette slots are mapped to the
 // page theme in global.css (.term), so output follows theme changes.
 const SGR: Record<string, string> = {
-	fg: '39', mu: '90', dim: '30', acc: '92', g: '32', r: '31', y: '33', b: '34', c: '36', m: '35', o: '91', inv: '7',
+	keys: '30', fg: '39', mu: '90', dim: '30', acc: '92', g: '32', r: '31', y: '33', b: '34', c: '36', m: '35', o: '91', inv: '7',
 	// Heat-map levels: the terminal has one green, so faint, plain and bold steps of it.
 	h0: '30', h1: '2;32', h2: '2;32', h3: '32', h4: '1;32',
 };
@@ -84,7 +84,7 @@ export async function startShell() {
 	let buf = '';
 	const history: string[] = [];
 	let at = 0;
-	let running: { stop: () => void } | null = null;
+	let running: { key(data: string): void; stop: () => void } | null = null;
 	// The pane whose widget the shell is running lights up.
 	const showing = (name: string | null) => document.dispatchEvent(new CustomEvent('opscope:shell-running', { detail: name }));
 
@@ -193,6 +193,15 @@ export async function startShell() {
 		});
 		showing(name);
 		running = {
+			key(data) {
+				const arrows: Record<string, string> = { A: 'ArrowUp', B: 'ArrowDown', C: 'ArrowRight', D: 'ArrowLeft' };
+				const key = data.startsWith(ESC) ? arrows[data.slice(2)] : data === '\r' ? 'd' : data;
+				const action = demo.actions?.find(a => a.key === key);
+				if (action) {
+					action.run();
+					draw();
+				}
+			},
 			stop() {
 				clearInterval(timer);
 				clearInterval(frames);
@@ -633,6 +642,7 @@ export async function startShell() {
 		}
 		if (running) {
 			if (data === 'q' || data === '\x03' || data === '\x1b') running.stop();
+			else running.key(data);
 			return;
 		}
 		if (data === '\r') {

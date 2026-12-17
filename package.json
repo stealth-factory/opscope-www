@@ -8,7 +8,9 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "og": "node scripts/og.mjs"
+    "og": "node scripts/og.mjs",
+    "bench": "node scripts/bench.mjs",
+    "test": "npm run build && playwright test"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.4",

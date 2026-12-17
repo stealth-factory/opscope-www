@@ -7,8 +7,11 @@ import {
 	bar, blank, clamp, clock, columns, fmtBytes, fmtDur, fmtMs, fmtRate, header, keys, pad, padL, pick, push, rnd,
 	section, spark, stack, walk, blink, spin, BLOCKS, Refresh, Roll, type Colour, type Line, type Seg,
 } from './tui';
+import { trace } from './trace';
 
 export interface Demo {
+	/** Actions exposed by both the preview buttons and the shell. */
+	actions?: { key: string; label: string; run(): void }[];
 	/** Milliseconds between frames. */
 	every: number;
 	tick(): void;
@@ -42,11 +45,17 @@ function latency(): Demo {
 				events.splice(4);
 			}
 		});
-	for (let i = 0; i < 80; i++) sample();
+	for (let i = 0; i < 120; i++) sample();
+	let focus = -1;
 	warm = false;
 	return {
 		every: 500,
 		tick: sample,
+		actions: [
+			{ key: 'ArrowDown', label: '↓ Next host', run: () => { focus = (focus + 1) % hosts.length; } },
+			{ key: 'ArrowUp', label: '↑ Previous host', run: () => { focus = focus <= 0 ? hosts.length - 1 : focus - 1; } },
+			{ key: 'a', label: 'All hosts', run: () => { focus = -1; } },
+		],
 		render(cols, rows) {
 			const L: Line[] = [header('NETWORK LATENCY MONITOR', cols), [[` ${hosts.length} targets · 0.5s interval · `, 'mu'], [clock(new Date()), 'fg'], [`  ${spin()} pinging`, 'acc']], blank()];
 			const w = Math.max(6, Math.floor((cols - 14) / 4));
@@ -56,27 +65,22 @@ function latency(): Demo {
 				const now = h.h[h.h.length - 1];
 				const avg = v.reduce((a, b) => a + b, 0) / v.length;
 				const jit = v.slice(1).reduce((a, x, i) => a + Math.abs(x - v[i]), 0) / (v.length - 1);
-				L.push([['▌', h.c], [pad(h.name, 12), 'fg'], [padL(isNaN(now) ? 'lost' : fmtMs(now), w), isNaN(now) ? 'r' : 'fg'], [padL(fmtMs(avg), w), 'fg'], [padL(fmtMs(Math.min(...v)), w), 'mu'], [padL(fmtMs(jit), w), 'fg']]);
+				L.push([[h === hosts[focus] ? '▸' : '▌', h.c], [pad(h.name, 12), 'fg'], [padL(isNaN(now) ? 'lost' : fmtMs(now), w), isNaN(now) ? 'r' : 'fg'], [padL(fmtMs(avg), w), 'fg'], [padL(fmtMs(Math.min(...v)), w), 'mu'], [padL(fmtMs(jit), w), 'fg']]);
 			}
 			L.push(blank());
-			// log-scale dot plot, one ping per column
+			// Two pings per cell. Keep the time axis honest on narrow panes.
 			const plotRows = clamp(rows - L.length - 8, 4, 14);
-			const width = cols - 8;
+			const width = Math.max(6, cols - 8);
 			const lo = Math.log(0.15), hi = Math.log(200);
-			const grid: [string, Colour][][] = Array.from({ length: plotRows }, () => Array.from({ length: width }, () => [' ', 'fg'] as [string, Colour]));
-			for (const h of hosts) {
-				const tail = h.h.slice(-width);
-				tail.forEach((v, i) => {
-					if (isNaN(v)) return;
-					const r = plotRows - 1 - Math.round(((Math.log(v) - lo) / (hi - lo)) * (plotRows - 1));
-					grid[clamp(r, 0, plotRows - 1)][i + width - tail.length] = ['•', h.c];
-				});
-			}
+			const selected = focus < 0 ? hosts : [hosts[focus]];
+			const grid = trace(width, plotRows, selected.map(h => ({
+				values: h.h.map(v => (Math.log(v) - lo) / (hi - lo)), colour: h.c,
+			})));
 			grid.forEach((row, r) => {
-				const label = r === 0 ? '200ms' : r === plotRows - 1 ? '150µs' : r === Math.floor(plotRows / 2) ? '5.5ms' : '';
+				const label = r === 0 ? '200ms' : r === plotRows - 1 ? '150µs' : '';
 				L.push([[padL(label, 6) + ' ', 'mu'], ...row]);
 			});
-			L.push([[' '.repeat(7) + pad('60s ago', width - 3) + 'now', 'mu']]);
+			L.push([[' '.repeat(7) + pad(Math.min(60, width) + 's ago', width - 3) + 'now', 'mu']]);
 			L.push(section('EVENTS'));
 			L.push(...(events.length ? events : [[[' no loss in this window', 'mu']] as Line]));
 			L.push(keys('↑↓ focus  [i]nterval  [g]roup  [r]efresh  [q]uit'));
@@ -190,7 +194,8 @@ function netwatch(): Demo {
 		{ name: 'git-remote-https', pid: 44120, total: 1.9e7, base: 0 },
 		{ name: 'curl', pid: 1234875, total: 8.2e6, base: 0 },
 	].map((p) => ({ ...p, down: 0, up: 0 }));
-	const all: number[] = [];
+	const all: number[] = [], uploads: number[] = [];
+	let live = false;
 	const step = () => {
 		procs.forEach((p) => {
 			const on = p.base > 0 && Math.random() < 0.85;
@@ -198,26 +203,38 @@ function netwatch(): Demo {
 			p.up = on ? p.down * rnd(0.03, 0.2) : 0;
 			p.total += p.down + p.up;
 		});
+		push(uploads, procs.reduce((a, p) => a + p.up, 0), 120);
 		push(all, procs.reduce((a, p) => a + p.down, 0), 120);
 	};
-	for (let i = 0; i < 60; i++) step();
+	for (let i = 0; i < 120; i++) step();
 	return {
 		every: 1000,
 		tick: step,
+		actions: [
+			{ key: '1', label: '1 Total', run: () => { live = false; } },
+			{ key: '2', label: '2 Live', run: () => { live = true; } },
+		],
 		render(cols) {
 			const down = procs.reduce((a, p) => a + p.down, 0), up = procs.reduce((a, p) => a + p.up, 0);
 			const L: Line[] = [
 				header('NETWATCH', cols),
-				[[` ${procs.length} processes · ${procs.filter((p) => p.down).length} moving · sorted by total   `, 'fg'], [blink(1000) ? '● ' : '○ ', 'g'], ['every 1s', 'mu']],
+				[[` ${procs.length} processes · ${procs.filter((p) => p.down).length} moving · sorted by ${live ? 'live' : 'total'}   `, 'fg'], [blink(1000) ? '● ' : '○ ', 'g'], [cols >= 52 ? 'every 1s' : '', 'mu']],
 				[[' TCP only · ', 'mu'], ['↓ ' + fmtRate(down), 'g'], ['  ↑ ' + fmtRate(up), 'b']],
 				blank(),
-				section('PROCESS WATCH', '↓ rx, last 2 minutes'),
+				section('PROCESS WATCH', `last ${Math.min(120, (cols - 4) * 2)}s · separate scales`),
 			];
-			const w = cols - 2;
-			columns(all.slice(-w), 4).forEach((s) => L.push([[' ' + s, 'acc']]));
-			L.push(blank(), [[' ' + pad('PROCESS', 17) + padL('PID', 8) + padL('TOTAL', 10) + padL('DOWN', 11) + padL('UP', 10), 'c']]);
-			[...procs].sort((a, b) => b.total - a.total).forEach((p, i) =>
-				L.push([[i === 0 ? '▸' : ' ', 'acc'], [pad(p.name, 17), p.down ? 'fg' : 'mu'], [padL(p.pid || '-', 8), 'mu'], [padL(fmtBytes(p.total), 10), 'fg'], [padL(fmtRate(p.down), 11), 'g'], [padL(fmtRate(p.up), 10), 'b']]));
+			for (const [label, data, colour] of [['↓', all, 'g'], ['↑', uploads, 'b']] as const) {
+				const width = Math.max(1, cols - 4);
+				const peak = Math.max(1, ...data.slice(-width * 2));
+				trace(width, 2, [{ values: data.map(v => v / peak), colour }]).forEach((row, i) =>
+					L.push([[i ? '   ' : ' ' + label + ' ', colour], ...row]));
+			}
+			// Keep both rates readable on phones. Drop the PID first.
+			const pid = cols >= 57 ? 8 : 0;
+			const name = clamp(cols - 32 - pid, 8, 17);
+			L.push(blank(), [[' ' + pad('PROCESS', name) + padL('PID', pid) + padL('TOTAL', 10) + padL('DOWN', 11) + padL('UP', 10), 'c']]);
+			[...procs].sort((a, b) => live ? (b.down + b.up) - (a.down + a.up) : b.total - a.total).forEach((p, i) =>
+				L.push([[i === 0 ? '▸' : ' ', 'acc'], [pad(p.name, name), p.down ? 'fg' : 'mu'], [padL(p.pid || '-', pid), 'mu'], [padL(fmtBytes(p.total), 10), 'fg'], [padL(fmtRate(p.down), 11), 'g'], [padL(fmtRate(p.up), 10), 'b']]));
 			L.push(blank(), keys('[1] total  [2] live  [r]ezero  [q]uit'));
 			return L;
 		},
@@ -269,6 +286,23 @@ const stepLine = (steps: string[], frac: number, cols: number, c: Colour): Line 
 const commits = ['fix(a11y): announce the answer when it loads', 'feat: add the timetable view', 'chore(deps): bump the build toolchain', 'docs: explain the cache key', 'refactor: split the parser', 'test: cover the empty feed', 'feat(api): page the results'];
 const repos = ['acme/web-app', 'acme/api', 'acme/deploy-tools', 'labs/toy', 'acme/docs'];
 
+/** Follow a selected record through live inserts until it leaves the list. */
+function recent<T extends object>(items: T[]) {
+	let selected: T | undefined;
+	let expanded = false;
+	const index = () => selected ? Math.max(0, items.indexOf(selected)) : 0;
+	const move = (by: number) => { selected = items[(index() + by + items.length) % items.length]; };
+	return {
+		index,
+		get expanded() { return expanded; },
+		actions: [
+			{ key: 'ArrowUp', label: '↑ Previous', run: () => move(-1) },
+			{ key: 'ArrowDown', label: '↓ Next', run: () => move(1) },
+			{ key: 'd', label: 'Details [d]', run: () => { move(0); expanded = !expanded; } },
+		],
+	};
+}
+
 function vercel(): Demo {
 	const act = hist(48, () => (Math.random() < 0.5 ? 0 : Math.round(rnd(0, 6))));
 	const build = hist(60, () => rnd(150, 240));
@@ -278,7 +312,9 @@ function vercel(): Demo {
 	let n = 0;
 	const ready = new Roll(179), errors = new Roll(21), total = new Roll(200);
 	const refresh = new Refresh(5);
+	const selection = recent(rec);
 	return {
+		actions: selection.actions,
 		every: 1000,
 		tick() {
 			rec.forEach((d) => (d.age += 1));
@@ -313,13 +349,19 @@ function vercel(): Demo {
 				section('BUILD TIME', `median ${fmtDur(build.slice().sort((a, b) => a - b)[30])}  p95 ${fmtDur(Math.max(...build) * 0.97)}`),
 				[[' ' + spark(build.slice(-w)), 'b']],
 				blank(),
-				section('RECENT', `1 of ${total.n}`),
+				section('RECENT', `${selection.index() + 1} of ${total.n}`),
 			];
+			if (selection.expanded) {
+				const d = rec[selection.index()];
+				L.push(section('DEPLOYMENT', d.sha), [[' ' + d.proj + ' · ' + d.br, 'c']], [[' ' + d.msg, 'fg']],
+					[[' ' + fmtDur(d.t) + ' · ', 'mu'], d.building ? ['Building…', 'y'] : d.ok ? ['Ready', 'g'] : ['Error · build exited with code 1', 'r']]);
+				return L;
+			}
 			rec.forEach((d, i) => {
 				// Just finished: lit for a few seconds.
 				const fresh = !d.building && !!d.doneAt && Date.now() - d.doneAt < 4000;
 				const st: [string, Colour] = d.building ? [`${spin()} Building`, 'y'] : d.ok ? ['● Ready   ', fresh && blink(400) ? 'acc' : 'g'] : ['✖ Error   ', 'r'];
-				L.push([[i === 0 ? '▸' : ' ', 'acc'], [st[0] + ' ', st[1]], [pad(d.proj, 10), 'fg'], [padL(fmtDur(d.t), 6), 'mu'], [padL(ago(d.age), 5) + '  ', 'mu'], [d.sha + ' ', 'c'], [d.br, 'm']]);
+				L.push([[i === selection.index() ? '▸' : ' ', 'acc'], [st[0] + ' ', st[1]], [pad(d.proj, 10), 'fg'], [padL(fmtDur(d.t), 6), 'mu'], [padL(ago(d.age), 5) + '  ', 'mu'], [d.sha + ' ', 'c'], [d.br, 'm']]);
 				L.push(d.building ? stepLine(['cloning', 'installing', 'building', 'uploading', 'assigning'], d.t / 70, cols, 'y') : [['   ' + d.msg, 'mu']]);
 			});
 			return L;
@@ -432,7 +474,9 @@ function githubActions(): Demo {
 		{ st: 'success', t: 241, age: 2100, repo: 'acme/docs', wf: 'Deploy', msg: 'docs: explain the cache key' },
 	];
 	const refresh = new Refresh(10, undefined, 6);
+	const selection = recent(runs);
 	return {
+		actions: selection.actions,
 		every: 1000,
 		tick() {
 			runs.forEach((r) => { r.age++; if (r.st === 'running') r.t++; });
@@ -465,8 +509,14 @@ function githubActions(): Demo {
 				blank(),
 				section('RECENT'),
 			];
+			if (selection.expanded) {
+				const r = runs[selection.index()];
+				L.push(section('WORKFLOW', r.wf), [[' ' + r.repo, 'c']], [[' ' + r.msg, 'fg']],
+					[[' ' + fmtDur(r.t) + ' · ', 'mu'], icon[r.st]]);
+				return L;
+			}
 			runs.forEach((r, i) => {
-				L.push([[i === 0 ? '▸' : ' ', 'acc'], [icon[r.st][0] + ' ', icon[r.st][1]], [padL(fmtDur(r.t), 6), 'mu'], [padL(ago(r.age), 5) + '  ', 'mu'], [r.repo, 'c']]);
+				L.push([[i === selection.index() ? '▸' : ' ', 'acc'], [icon[r.st][0] + ' ', icon[r.st][1]], [padL(fmtDur(r.t), 6), 'mu'], [padL(ago(r.age), 5) + '  ', 'mu'], [r.repo, 'c']]);
 				L.push(r.st === 'running' ? stepLine(['checkout', 'setup node', 'install', 'lint', 'test', 'build'], r.t / 110, cols, 'y') : [[`   ${r.wf} · ${r.msg}`, 'mu']]);
 			});
 			L.push(keys('↑↓ select  →/↵ details  [s]tate failed  [/]filter  [q]uit'));
@@ -486,7 +536,10 @@ function githubPrs(): Demo {
 	];
 	const opened = hist(30, () => Math.round(rnd(0, 10)));
 	const refresh = new Refresh(12, undefined, 4);
+	let oldestFirst = false;
+	const selection = recent(prs);
 	return {
+		actions: [...selection.actions, { key: 's', label: 'Sort [s]', run: () => { oldestFirst = !oldestFirst; } }],
 		every: 1500,
 		tick() {
 			prs.forEach((p) => (p.idle += 1.5));
@@ -509,10 +562,17 @@ function githubPrs(): Demo {
 				section('OPENED / DAY', 'last 30d · peak 10/day'),
 			];
 			columns(opened.slice(-w), 3).forEach((r) => L.push([[' ' + r, 'm']]));
-			L.push([[' ' + pad('30d ago', Math.min(w, 30) - 5) + 'today', 'mu']], blank(), section('OPEN PRs', 'by updated ↓'));
+			L.push([[' ' + pad('30d ago', Math.min(w, 30) - 5) + 'today', 'mu']], blank(), section('OPEN PRs', oldestFirst ? 'oldest first' : 'newest first'));
+			prs.sort((a, b) => oldestFirst ? b.idle - a.idle : a.idle - b.idle);
+			if (selection.expanded) {
+				const pr = prs[selection.index()];
+				L.push(section(pr.repo, '#' + pr.n), [[' ' + pr.title, 'fg']],
+					[[' ' + pr.review, 'acc'], [' · checks ' + pr.checks, pr.checks === 'FAIL' ? 'r' : 'fg']]);
+				return L;
+			}
 			L.push([[' ' + pad('PR', 6) + pad('REPO', 13) + pad('TITLE', Math.max(8, cols - 47)) + padL('REVIEW', 13) + padL('CHECKS', 8) + padL('IDLE', 6), 'c']]);
-			[...prs].sort((a, b) => a.idle - b.idle).forEach((p, i) =>
-				L.push([[i === 0 ? '▸' : ' ', 'acc'], [pad('#' + p.n, 6), 'fg'], [pad(p.repo, 13), 'c'], [pad(p.title, Math.max(8, cols - 47)), 'fg'], [padL(p.review, 13), p.review === 'approved' ? 'g' : p.review === 'changes' ? 'r' : 'y'], [padL(p.checks === 'running' ? `${spin()} run` : p.checks, 8), p.checks === 'pass' ? 'g' : p.checks === 'FAIL' ? 'r' : 'y'], [padL(ago(p.idle), 6), 'mu']]));
+			prs.forEach((p, i) =>
+				L.push([[i === selection.index() ? '▸' : ' ', 'acc'], [pad('#' + p.n, 6), 'fg'], [pad(p.repo, 13), 'c'], [pad(p.title, Math.max(8, cols - 47)), 'fg'], [padL(p.review, 13), p.review === 'approved' ? 'g' : p.review === 'changes' ? 'r' : 'y'], [padL(p.checks === 'running' ? `${spin()} run` : p.checks, 8), p.checks === 'pass' ? 'g' : p.checks === 'FAIL' ? 'r' : 'y'], [padL(ago(p.idle), 6), 'mu']]));
 			L.push(blank(), keys('↑↓ select  [↵] open  [/]filter  [s]ort  [c]opy url  [q]uit'));
 			return L;
 		},
@@ -589,7 +649,13 @@ function muxActivity(): Demo {
 		{ who: 'claude', st: 'unknown', for: 720, cpu: 0, mem: '193M', at: 'work:1', dir: '~', title: '◑ opscope', msg: 'no status reported' },
 	];
 	const order = ['BLOCKED', 'done', 'working', 'unknown'];
+	let hideIdle = false;
+	let explain = false;
 	return {
+		actions: [
+			{ key: 'i', label: 'Toggle idle [i]', run: () => { hideIdle = !hideIdle; } },
+			{ key: 'e', label: 'Explain [e]', run: () => { explain = !explain; } },
+		],
 		every: 250,
 		tick() {
 			f++;
@@ -628,7 +694,8 @@ function muxActivity(): Demo {
 			L.push([[' ▪ ', 'b'], [pad('terraform', 14), 'fg'], [pad('working', 9), 'y'], [padL(pct + '%', 5), 'fg'], ['  infra:1', 'c']]);
 			L.push([['   ├ ', 'mu'], ['plan  ', 'fg'], ['done  ', 'g'], ['├ apply  ', 'mu'], [pct < 100 ? `${spinner[f % 10]} running` : '✓ done', pct < 100 ? 'y' : 'g']]);
 			L.push([[' ▪ ', 'b'], [pad('cargo', 14), 'fg'], [pad('', 9), 'mu'], [padL('87%', 5), 'fg'], ['  web:1', 'c']]);
-			L.push(blank(), section('IDLE', '4 panes at a prompt'), [[' ▫ ~/work/site', 'mu']], [[' ▫ ~/src/api', 'mu']]);
+			if (explain) L.splice(5, 0, [[' Blocked agents need permission.', 'y']], [[' Finished agents await review.', 'g']]);
+			if (!hideIdle) L.push(blank(), section('IDLE', '4 panes at a prompt'), [[' ▫ ~/work/site', 'mu']], [[' ▫ ~/src/api', 'mu']]);
 			L.push(blank(), keys('↑↓ select  ↵ switch to this pane  tab section  [i]dle hide  [e]xplain  [q]uit'));
 			return L;
 		},
@@ -643,6 +710,7 @@ function agentUsage(): Demo {
 		{ name: 'CURSOR', c: 'g', rows: [{ label: 'included', used: 0.15, pace: 0.5, delta: 34, reset: '15d 21h' }, { label: 'auto', used: 0.16, pace: 0.5, delta: 33, reset: '15d 21h' }] },
 		{ name: 'GROK', c: 'b', rows: [{ label: 'credits', used: 0.28, pace: 0.24, delta: -9, reset: '5d 16h' }] },
 	];
+	let agent = -1;
 	const rolls = new Map(groups.flatMap((g) => g.rows.map((r) => [r, new Roll(r.used, 1000)] as const)));
 	// Each read finds a few agents have used a little more; the session window
 	// empties again when it fills.
@@ -655,6 +723,11 @@ function agentUsage(): Demo {
 		}));
 	}, 4);
 	return {
+		actions: [
+			{ key: 'ArrowLeft', label: '← Agent', run: () => { agent = agent <= 0 ? groups.length - 1 : agent - 1; } },
+			{ key: 'ArrowRight', label: 'Agent →', run: () => { agent = (agent + 1) % groups.length; } },
+			{ key: 'a', label: 'All agents', run: () => { agent = -1; } },
+		],
 		every: 1000,
 		tick() {
 			const r = groups[0].rows[0];
@@ -670,9 +743,10 @@ function agentUsage(): Demo {
 				[[' local state · live quota · ', 'mu'], refresh.seg('read')],
 				[['[+] ', 'acc'], ['CLAUDE · CODEX · COPILOT · CURSOR · GROK', 'b']],
 				blank(),
-				section('QUOTAS', '9 limits across 5 agents · ranked by usage'),
+				section('QUOTAS', agent < 0 ? '9 limits across 5 agents' : groups[agent].name),
 			];
-			groups.forEach((g) => {
+			const visible = agent < 0 ? groups : [groups[agent]];
+			visible.forEach((g) => {
 				L.push([[' ' + g.name, g.c]]);
 				g.rows.forEach((r) => {
 					const roll = rolls.get(r);
@@ -722,9 +796,21 @@ function clocks(): Demo {
 	// The visitor's own zone leads the list; it is not repeated further down.
 	const zones = [here, ...world.filter((z) => z !== here)].slice(0, 10);
 	let pom = 25 * 60 - 337;
+	let onBreak = false;
+	const reset = (rest: boolean) => {
+		onBreak = rest;
+		pom = rest ? 300 : 1500;
+	};
 	return {
+		actions: [
+			{ key: 'b', label: 'Break [b]', run: () => reset(true) },
+			{ key: 'r', label: 'Restart focus [r]', run: () => reset(false) },
+		],
 		every: 1000,
-		tick: () => void (pom = pom > 0 ? pom - 1 : 25 * 60),
+		tick() {
+			if (pom > 0) pom--;
+			else reset(!onBreak);
+		},
 		render(cols) {
 			const now = new Date();
 			const bw = cols - 2;
@@ -736,7 +822,7 @@ function clocks(): Demo {
 			L.push([[' ' + local.date + '  ', 'fg'], [days[now.getDay()] + '  ', 'c'], [local.off, 'mu']], blank(), section('COUNTDOWN'));
 			const secOfDay = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
 			const rowsC: [string, number, number, Colour][] = [
-				['Pomodoro · FOCUS', pom, 1500, 'r'],
+				onBreak ? ['Pomodoro · BREAK', pom, 300, 'g'] : ['Pomodoro · FOCUS', pom, 1500, 'r'],
 				['Next hour', 3600 - (secOfDay % 3600), 3600, 'c'],
 				['End of office hours', Math.max(0, 18 * 3600 - secOfDay), 9 * 3600, 'y'],
 				['End of day', 86400 - secOfDay, 86400, 'm'],
@@ -760,7 +846,15 @@ function clocks(): Demo {
 }
 
 function months(): Demo {
+	let offset = 0;
 	return {
+		actions: [
+			{ key: 'ArrowLeft', label: '← Month', run: () => { offset--; } },
+			{ key: 'ArrowRight', label: 'Month →', run: () => { offset++; } },
+			{ key: 'ArrowUp', label: '↑ Year', run: () => { offset -= 12; } },
+			{ key: 'ArrowDown', label: 'Year ↓', run: () => { offset += 12; } },
+			{ key: 't', label: 'Today', run: () => { offset = 0; } },
+		],
 		every: 1000,
 		tick() {},
 		render(cols) {
@@ -804,7 +898,8 @@ function months(): Demo {
 				}
 				return out;
 			};
-			const y = now.getFullYear(), m = now.getMonth();
+			const start = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+			const y = start.getFullYear(), m = start.getMonth();
 			const a = month(y, m), b = month(m === 11 ? y + 1 : y, (m + 1) % 12), c = month(m >= 10 ? y + 1 : y, (m + 2) % 12);
 			if (cols >= 56) {
 				const len = (ln: Line) => ln.reduce((n, seg) => n + seg[0].length, 0);

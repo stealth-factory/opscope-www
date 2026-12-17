@@ -51,13 +51,12 @@ export function startAnalytics() {
 		send('window_view', { window: id, via });
 	});
 
-	// Widget panes: a click on the title bar or the live demo. Neither does anything; the
-	// clicks show which widgets people are drawn to. Counted where it was clicked.
+	// Keep passive title-bar clicks separate from opening an interactive preview.
 	document.addEventListener('click', (e) => {
 		const t = e.target as Element | null;
 		const pane = t?.closest?.<HTMLElement>('.pane[data-name]');
 		if (!pane?.dataset.name || t?.closest('a')) return;
-		const part = t?.closest('.pane-bar') ? 'bar' : t?.closest('.pane-body') ? 'demo' : null;
+		const part = t?.closest('[data-preview]') ? 'preview' : t?.closest('.pane-bar') ? 'bar' : t?.closest('.pane-body') ? 'demo' : null;
 		if (!part) return;
 		send('widget_click', { widget: pane.dataset.name, part, window: pane.closest<HTMLElement>('[data-window]')?.id ?? 'other' });
 	});
